@@ -16,6 +16,17 @@ Runtime dependency. Dual-licensed under Unlicense and MIT; either license may ap
 
 ---
 
+libyaml-safer 0.3.0 (vendored source, src/pageindex/libyaml)
+The YAML scanner and parser used for frontmatter are adapted from libyaml-safer, a safe-Rust
+port of unsafe-libyaml, which translates libyaml. Copyright (c) Simon Ask Ulsnes; David Tolnay;
+2017-2020 Ingy döt Net; 2006-2016 Kirill Simonov. Licensed under the MIT License; the full text
+is in src/pageindex/libyaml/LICENSE-MIT.
+
+- https://github.com/simonask/libyaml-safer/blob/main/LICENSE-MIT
+- https://github.com/yaml/libyaml/blob/master/License
+
+---
+
 cbindgen (build dependency)
 Used at compile time to generate C bindings (chunk_your_skills.h). Licensed under MPL-2.0.
 MPL obligations apply only if you modify and distribute cbindgen itself; using the

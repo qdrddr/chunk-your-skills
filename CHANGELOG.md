@@ -5,6 +5,17 @@ All notable changes to **chunk-your-skills** are documented here. Version number
 
 ---
 
+## 2.0.4
+
+- Frontmatter YAML no longer goes through `serde_yaml`, which depends on the unmaintained
+  `unsafe-libyaml` (RUSTSEC-2024-0449). The crate now has no YAML dependency: libyaml's scanner
+  and parser are vendored in safe Rust under `src/pageindex/libyaml` (adapted from
+  `libyaml-safer` 0.3.0, MIT; see `NOTICE`), with its end-of-input panics replaced by libyaml's
+  behaviour and `%XX` tag escapes kept as raw bytes. The values `serde_yaml` built from libyaml
+  events (scalar resolution, tags, duplicate keys, aliases, nesting and alias-expansion limits)
+  are reproduced in `src/pageindex/yaml.rs`. Parsed frontmatter is unchanged: the new parser
+  gives the same result as `serde_yaml` 0.9.34 on more than 330,000 differential test inputs.
+
 ## 2.0.0
 
 Breaking rename to remove legacy three-letter prefixes that collided with other projects:

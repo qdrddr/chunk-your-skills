@@ -203,43 +203,6 @@ pub fn frontmatter_yaml_body(frontmatter: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
-fn yaml_value_to_json(value: serde_yaml::Value) -> Value {
-    match value {
-        serde_yaml::Value::Null => Value::Null,
-        serde_yaml::Value::Bool(b) => Value::Bool(b),
-        serde_yaml::Value::Number(n) => n.as_i64().map_or_else(
-            || {
-                n.as_f64().map_or_else(
-                    || Value::String(n.to_string()),
-                    |f| serde_json::Number::from_f64(f).map_or(Value::Null, Value::Number),
-                )
-            },
-            |i| Value::Number(i.into()),
-        ),
-        serde_yaml::Value::String(s) => Value::String(s),
-        serde_yaml::Value::Sequence(seq) => {
-            Value::Array(seq.into_iter().map(yaml_value_to_json).collect())
-        }
-        serde_yaml::Value::Mapping(map) => {
-            let mut obj = Map::new();
-            for (key, value) in map {
-                if let Some(key) = yaml_key_to_string(key) {
-                    obj.insert(key, yaml_value_to_json(value));
-                }
-            }
-            Value::Object(obj)
-        }
-        serde_yaml::Value::Tagged(tagged) => yaml_value_to_json(tagged.value),
-    }
-}
-
-fn yaml_key_to_string(key: serde_yaml::Value) -> Option<String> {
-    match key {
-        serde_yaml::Value::String(s) => Some(s),
-        _ => None,
-    }
-}
-
 /// Parse or look up semantically parsed frontmatter fields.
 ///
 /// `source` may be a fenced YAML frontmatter string, the `frontmatter_fields`
@@ -278,18 +241,14 @@ pub fn frontmatter_field(source: &Value, key: Option<&str>) -> Option<Value> {
 #[must_use]
 pub fn parse_frontmatter_fields(frontmatter: &str) -> Option<Vec<Value>> {
     let body = frontmatter_yaml_body(frontmatter)?;
-    let yaml: serde_yaml::Value = serde_yaml::from_str(&body).ok()?;
-    let serde_yaml::Value::Mapping(map) = yaml else {
-        return None;
-    };
-    let mut fields = Vec::new();
-    for (key, value) in map {
-        if let Some(key) = yaml_key_to_string(key) {
+    let fields = super::yaml::parse_root_mapping(&body)?
+        .into_iter()
+        .map(|(key, value)| {
             let mut entry = Map::new();
-            entry.insert(key, yaml_value_to_json(value));
-            fields.push(Value::Object(entry));
-        }
-    }
+            entry.insert(key, value);
+            Value::Object(entry)
+        })
+        .collect();
     Some(fields)
 }
 
@@ -354,6 +313,107 @@ mod tests {
             .ok_or_else(|| "tags array".to_string())?;
         assert_eq!(tags.len(), 2);
         Ok(())
+    }
+
+    fn fields_object(body: &str) -> Option<Value> {
+        let fields = parse_frontmatter_fields(&format!("---\n{body}\n---"))?;
+        let mut obj = Map::new();
+        for field in fields {
+            obj.extend(field.as_object()?.clone());
+        }
+        Some(Value::Object(obj))
+    }
+
+    #[test]
+    fn keeps_root_key_source_order() -> Result<(), String> {
+        let fields = parse_frontmatter_fields("---\nzeta: 1\nalpha: 2\nmid: 3\n---")
+            .ok_or_else(|| "parsed fields".to_string())?;
+        let keys: Vec<String> = fields
+            .iter()
+            .filter_map(|field| field.as_object()?.keys().next().cloned())
+            .collect();
+        assert_eq!(keys, ["zeta", "alpha", "mid"]);
+        Ok(())
+    }
+
+    #[test]
+    fn resolves_core_schema_scalars() {
+        assert_eq!(
+            fields_object(
+                "a: 1\nb: -2\nc: 1.5\nd: 0x1F\ne: .inf\nt: true\nu: yes\nv: ~\nw:\nx: '1'\ny: \"2\"\nver: 1.10\nts: 2024-01-01\nhuge: 18446744073709551615"
+            ),
+            Some(json!({
+                "a": 1, "b": -2, "c": 1.5, "d": 31, "e": null, "t": true, "u": "yes", "v": null,
+                "w": null, "x": "1", "y": "2", "ver": 1.1, "ts": "2024-01-01",
+                "huge": 18_446_744_073_709_551_615_f64
+            }))
+        );
+    }
+
+    #[test]
+    fn applies_tags_like_serde_yaml() {
+        assert_eq!(
+            fields_object(
+                "s: !!str 123\ni: !!int \"5\"\nf: !!float 3\nb: !!bool true\nn: !!null null\ncustom: !foo bar\nnum: !foo 7\nbin: !!binary aGk=\nwhen: !!timestamp 2020-01-01\nm: !thing {k: v}\nl: !!seq [1, 2]"
+            ),
+            Some(json!({
+                "s": "123", "i": 5, "f": 3.0, "b": true, "n": null, "custom": "bar", "num": 7,
+                "bin": "aGk=", "when": "2020-01-01", "m": {"k": "v"}, "l": [1, 2]
+            }))
+        );
+        for mismatched in [
+            "a: !!int abc",
+            "a: !!float x",
+            "a: !!bool maybe",
+            "a: !!null x",
+            "a: !!null",
+        ] {
+            assert_eq!(fields_object(mismatched), None, "{mismatched}");
+        }
+    }
+
+    #[test]
+    fn resolves_aliases_and_skips_non_string_keys() {
+        assert_eq!(
+            fields_object(
+                "base: &b {x: 1}\nref: *b\n1: int key\nnested: {2: two, s: ok}\n? [a]\n: complex\nmerge:\n  <<: {a: 1}"
+            ),
+            Some(json!({
+                "base": {"x": 1}, "ref": {"x": 1}, "nested": {"s": "ok"},
+                "merge": {"<<": {"a": 1}}
+            }))
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_or_non_mapping_frontmatter() {
+        for body in [
+            "k: 1\nk: 2",
+            "k: 1\n'k': 2",
+            "a: *missing",
+            "bad: [unclosed",
+            "- just\n- a list",
+            "plain",
+            "",
+            "1: !!int abc",
+        ] {
+            assert_eq!(fields_object(body), None, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_alias_expansion_bombs() {
+        // Ten aliases per level over eight levels expands to 10^8 nodes, far past the
+        // loader's alias budget, so the load must fail instead of exhausting memory.
+        let levels = (1..8).map(|level| {
+            let prev = level - 1;
+            let aliases = vec![format!("*a{prev}"); 10].join(", ");
+            format!("a{level}: &a{level} [{aliases}]\n")
+        });
+        let body: String = std::iter::once("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_owned())
+            .chain(levels)
+            .collect();
+        assert_eq!(fields_object(&body), None);
     }
 
     #[test]

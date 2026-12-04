@@ -9,6 +9,7 @@ pub mod parse;
 pub use parse::{
     extract_skill_prefix, frontmatter_field, frontmatter_yaml_body, parse_frontmatter_fields,
 };
+mod libyaml;
 pub mod reconstruct;
 pub mod retrieve;
 pub mod skills_repair;
@@ -16,6 +17,7 @@ pub mod skills_repair;
 pub(crate) mod spec_refs;
 pub mod tree;
 pub mod types;
+mod yaml;
 
 pub use build::{
     build_page_index_for_content, build_page_index_for_file, build_page_index_only,
