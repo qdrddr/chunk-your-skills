@@ -35,7 +35,7 @@ fn in_memory_build_and_retrieve() -> Result<(), String> {
     let arr = content
         .as_array()
         .ok_or_else(|| "expected content array".to_string())?;
-    assert!(!arr.is_empty());
+    assert_ne!(arr.len(), 0);
     let _ = fs::remove_dir_all(&tmp);
     Ok(())
 }
@@ -68,7 +68,7 @@ fn write_reconstruct_and_retrieve_via_cli_flow() -> Result<(), String> {
     let arr = content
         .as_array()
         .ok_or_else(|| "expected content array".to_string())?;
-    assert!(!arr.is_empty());
+    assert_ne!(arr.len(), 0);
     let _ = fs::remove_dir_all(&tmp);
     Ok(())
 }

@@ -392,8 +392,7 @@ fn resolve_node_header(
 
     node.get("title")
         .and_then(|v| v.as_str())
-        .map(|title| format!("# {title}"))
-        .unwrap_or_default()
+        .map_or_default(|title| format!("# {title}"))
 }
 
 fn resolve_node_body(
@@ -412,8 +411,7 @@ fn resolve_node_body(
     index
         .files
         .get(&rel)
-        .map(|raw| strip_decomposed_frontmatter(raw))
-        .unwrap_or_default()
+        .map_or_default(|raw| strip_decomposed_frontmatter(raw))
 }
 
 fn resolve_frontmatter(doc: &SkillDocument) -> Option<String> {
@@ -599,12 +597,11 @@ mod tests {
         let node_ids: Vec<u32> = result
             .get("node_ids")
             .and_then(|v| v.as_array())
-            .map(|arr| {
+            .map_or_default(|arr| {
                 arr.iter()
                     .filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()))
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         assert!(node_ids.contains(&2));
         assert!(node_ids.contains(&3));
 

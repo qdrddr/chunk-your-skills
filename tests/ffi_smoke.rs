@@ -26,7 +26,7 @@ fn get_version_smoke() {
     assert_eq!(code, OK);
     assert!(!out.is_null());
     let version = unsafe { read_out(out) };
-    assert!(!version.is_empty());
+    assert_ne!(version, "");
 }
 
 #[test]

@@ -293,7 +293,7 @@ fn get_skill_line_content_from_spec_py(
 }
 
 #[pyclass(name = "ReconstructOptions", from_py_object)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct PyReconstructOptions {
     #[pyo3(get, set)]
     keep_all_headers: bool,

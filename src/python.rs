@@ -22,8 +22,8 @@ const fn get_version_py() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-#[pymodule]
-fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+#[pymodule(name = "_native")]
+fn native_extension_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(get_version_py, m)?)?;
     pageindex_python::register(m)?;
     cache_python::register(m)?;
